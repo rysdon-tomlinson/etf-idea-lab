@@ -47,7 +47,7 @@ header p{margin:6px 0 0;color:var(--mute);max-width:62ch}
   <div class="hd-r">
     <div class="srch">
       <label for="q" class="stamp">Search ideas, stocks or existing ETFs</label>
-      <input id="q" type="search" autocomplete="off" placeholder="Try VRT, naval, or SMH">
+      <input id="q" type="search" autocomplete="off" placeholder="Any US stock, a theme, or an ETF">
       <div id="qr" role="listbox"></div>
     </div>
     <div class="stamp" id="stamp">Loading market data…</div>
@@ -238,11 +238,22 @@ dialog input,dialog textarea{width:100%;border:1px solid var(--rule);border-radi
 <footer>
   <h3>How this works</h3>
   <p>Prices come from Yahoo Finance. The stocks in the 16 ideas refresh on weekdays before the open, at midday and after the close; every other US-listed common stock you can add refreshes once a day after the close. Returns use weekly closes adjusted for splits and dividends. Daily volume is the median dollar volume over the last three months. Capacity is the largest fund that could build every position in one day while trading no more than 20% of each stock's daily volume. For US-traded ADRs of foreign companies this understates liquidity, since most trading happens on the home exchange.</p>
-  <p>Competitor holdings come from stockanalysis.com and cover each fund's top 25 positions; each fund's as-of date shows next to it. Purity figures are my own estimates from company segment reporting and can be edited above.</p>
+  <p>Which ETFs own a stock comes from the SEC's Form N-PORT data, the holdings every US fund reports; it is updated quarterly, so it can be a few months old. Competitor holdings in the overlap scan come from stockanalysis.com and cover each fund's top 25 positions; each fund's as-of date shows next to it. Purity figures are my own estimates from company segment reporting and can be edited above.</p>
   <p>Backtests apply today's holdings to past prices. That flatters results, because it picks companies already known to have succeeded. Treat the history as a description of how this group of stocks has behaved, not of how a fund would have done.</p>
   <h3>About</h3>
   <p>Independent student project by Rysdon Tomlinson, Kansas State University. Not affiliated with or endorsed by Tema ETFs or any fund sponsor. Proposed tickers have not been checked for availability. Nothing here is investment advice.</p>
 </footer>
+
+<dialog id="own" style="max-width:min(760px,94vw);width:100%">
+  <div class="row" style="justify-content:space-between;align-items:start">
+    <div><h3 style="font-size:28px" id="ownT"></h3><div class="mute" id="ownN"></div></div>
+    <button class="x" type="button" id="ownX" aria-label="Close">×</button>
+  </div>
+  <p id="ownS" style="margin:12px 0 6px"></p>
+  <div id="ownI" class="row" style="margin-bottom:8px"></div>
+  <div id="ownB"></div>
+  <div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost" type="button" id="ownAll" hidden></button><button class="btn" type="button" id="ownNew">Start a new idea with this stock</button></div>
+</dialog>
 
 <dialog id="dlg">
   <form method="dialog" id="dlgf">
@@ -272,7 +283,7 @@ try{Object.assign(S,JSON.parse(localStorage.getItem(SAVE_KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}};
 
 /* ---------- data access ---------- */
-let WK=[],ALL=null;
+let WK=[],ALL=null,SEED=null;
 const fri=d=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+4-t.getUTCDay());return t.toISOString().slice(0,10)};
 async function allIndex(){if(ALL)return ALL;try{const r=await fetch('stocks/index.json');ALL=r.ok?await r.json():[]}catch(e){ALL=[]}return ALL}
 async function loadStock(sym){
@@ -516,19 +527,56 @@ function drawProj(e){
 }
 
 /* ---------- search ---------- */
-function searchIdx(q){
+function searchIdx(q,all){
   q=q.trim().toLowerCase(); if(!q) return [];
-  const out=[];
+  const out=[],seen=new Set();
   themes().forEach(t=>{if((t.ticker+' '+t.name+' '+(t.fund||'')+' '+t.bucket).toLowerCase().includes(q))out.push({k:'idea',id:t.id,a:t.ticker,b:t.fund||t.name})});
   const held={};themes().forEach(t=>cfg(t).hold.forEach(h=>(held[h.t]=held[h.t]||[]).push(t)));
-  Object.entries(D.info).forEach(([s,i])=>{if(s.startsWith('^'))return;if(s.toLowerCase().startsWith(q)||(i.name||'').toLowerCase().includes(q)){
-    if(held[s]) held[s].forEach(t=>out.push({k:'stock',id:t.id,a:s,b:`${i.name}, held in ${t.ticker}`}));
-    else if(D.funds[s]) out.push({k:'fund',a:s,b:`${i.name}, existing ETF`,id:(EV.find(e=>e.ov.some(o=>o.f===s))||{}).t?.id});
-  }});
+  const pool=new Map();
+  Object.entries(D.info).forEach(([s,i])=>{if(!s.startsWith('^'))pool.set(s,i.name||'')});
+  (all||[]).forEach(([s,n])=>{if(!pool.has(s))pool.set(s,n)});
+  const hits=[...pool].filter(([s,n])=>s.toLowerCase().startsWith(q)||n.toLowerCase().includes(q));
+  hits.sort((a,b)=>(b[0].toLowerCase()===q)-(a[0].toLowerCase()===q)||(b[0].toLowerCase().startsWith(q))-(a[0].toLowerCase().startsWith(q))||(held[b[0]]?1:0)-(held[a[0]]?1:0)||a[0].length-b[0].length);
+  for(const [s,n] of hits){
+    if(seen.has(s))continue;seen.add(s);
+    if(D.funds[s]){out.push({k:'fund',a:s,b:`${n}, existing ETF`,id:(EV.find(e=>e.ov.some(o=>o.f===s))||{}).t?.id});continue}
+    if(held[s]) held[s].forEach(t=>out.push({k:'stock',id:t.id,a:s,b:`${n}, in your ${t.ticker} idea`}));
+    out.push({k:'own',a:s,b:`${n}: see which ETFs own it`});
+    if(out.length>=14)break;
+  }
   return out.slice(0,14);
 }
-function showQ(){const r=searchIdx($('q').value);$('qr').style.display=r.length?'block':'none';
-  $('qr').innerHTML=r.map(o=>`<button type="button" data-id="${esc(o.id||'')}" data-k="${o.k}"><b>${esc(o.a)}</b><span>${esc(o.b)}</span></button>`).join('')}
+async function showQ(){const q=$('q').value;let r=searchIdx(q);paintQ(r);
+  if(q.trim()){const all=await allIndex();if($('q').value===q)paintQ(searchIdx(q,all))}}
+function paintQ(r){$('qr').style.display=r.length?'block':'none';
+  $('qr').innerHTML=r.map(o=>`<button type="button" data-id="${esc(o.id||'')}" data-k="${o.k}" data-s="${esc(o.a)}"><b>${esc(o.a)}</b><span>${esc(o.b)}</span></button>`).join('')}
+
+/* ---------- which ETFs own a stock (SEC N-PORT filings) ---------- */
+let HE=null;const HS={};
+const niceDate=d=>d?new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'';
+async function holderData(sym){
+  try{
+    if(!HE){const r=await fetch('holders/etfs.json');if(!r.ok)return null;HE=await r.json()}
+    const k=/^[A-Z]/.test(sym)?sym[0]:'_';
+    if(!HS[k]){const r=await fetch('holders/'+k+'.json');HS[k]=r.ok?await r.json():{}}
+    return HS[k][sym]||[];
+  }catch(e){return null}
+}
+async function openOwners(sym){
+  const dlg=$('own');$('ownT').textContent=sym;
+  const name=D.info[sym]?.name||((await allIndex()).find(x=>x[0]===sym)||[])[1]||'';
+  $('ownN').textContent=name;$('ownB').innerHTML='<p class="mute">Loading…</p>';$('ownAll').hidden=true;
+  dlg.dataset.sym=sym;if(!dlg.open)dlg.showModal();
+  const ideas=themes().filter(t=>cfg(t).hold.some(h=>h.t===sym));
+  $('ownI').innerHTML=ideas.length?'In your ideas: '+ideas.map(t=>`<button type="button" class="chip" data-go="${esc(t.id)}">${esc(t.ticker)}</button>`).join(' '):'';
+  const list=await holderData(sym);
+  if(list===null){$('ownB').innerHTML='<p class="mute">ETF ownership data is still being built from SEC filings. Check back after the next refresh.</p>';return}
+  const rows=list.map(([e,p])=>{const m=HE.etfs[e]||[e,0,''];return {e,p,n:m[0],a:m[1]}});
+  $('ownS').textContent=list.length?`Held by ${list.length} US ETF${list.length>1?'s':''}, from SEC filings as of ${niceDate(HE.asof)}. Ranked by how much of each fund it makes up.`:`No US ETF reported holding ${sym} in the latest SEC filings (as of ${niceDate(HE.asof)}).`;
+  const draw=n=>{$('ownB').innerHTML=rows.length?`<div class="scroll"><table><thead><tr><th>ETF</th><th class="l">Fund</th><th>% of fund</th><th>Fund size</th></tr></thead><tbody>${rows.slice(0,n).map(r=>`<tr><td><b>${esc(r.e)}</b>${D.tema.includes(r.e)?'<span class="tag">Tema</span>':''}</td><td class="nmc l">${esc(r.n)}</td><td>${r.p.toFixed(2)}%</td><td>${money(r.a)}</td></tr>`).join('')}</tbody></table></div>`:'';
+    $('ownAll').hidden=rows.length<=n;$('ownAll').textContent=`Show all ${rows.length}`};
+  draw(25);$('ownAll').onclick=()=>draw(rows.length);
+}
 
 /* ---------- render all ---------- */
 function render(){EV=rankAll();drawBoard();drawDetail();}
@@ -571,12 +619,19 @@ function bind(){
   $('editThesis').addEventListener('click',()=>{const p=$('dThesis');if(p.contentEditable==='true'){p.contentEditable='false';setCfg(cur(),{thesis:p.textContent.trim()});$('editThesis').textContent='Edit thesis'}else{p.contentEditable='true';p.focus();$('editThesis').textContent='Save thesis'}});
   $('q').addEventListener('input',showQ);$('q').addEventListener('focus',showQ);
   document.addEventListener('click',ev=>{if(!ev.target.closest('.srch'))$('qr').style.display='none';if(!ev.target.closest('.add'))$('addr').style.display='none'});
-  $('qr').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!b.dataset.id)return;S.sel=b.dataset.id;S.bucket='All';save();$('qr').style.display='none';$('q').value='';render();$('detail').scrollIntoView({behavior:'smooth'})});
-  $('newIdea').addEventListener('click',()=>{$('dlgf').reset();$('dlg').showModal()});
-  $('dlg').addEventListener('close',()=>{if($('dlg').returnValue!=='ok')return;const tk=$('nTick').value.trim().toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);if(!tk)return;
+  $('qr').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+    if(b.dataset.k==='own'){$('qr').style.display='none';openOwners(b.dataset.s);return}
+    if(!b.dataset.id)return;S.sel=b.dataset.id;S.bucket='All';save();$('qr').style.display='none';$('q').value='';render();$('detail').scrollIntoView({behavior:'smooth'})});
+  $('newIdea').addEventListener('click',()=>{SEED=null;$('dlgf').reset();$('dlg').showModal()});
+  $('ownI').addEventListener('click',ev=>{const b=ev.target.closest('[data-go]');if(!b)return;$('own').close();S.sel=b.dataset.go;S.bucket='All';save();render();$('detail').scrollIntoView({behavior:'smooth'})});
+  $('ownNew').addEventListener('click',()=>{SEED=$('own').dataset.sym;$('own').close();$('dlgf').reset();$('nName').value=SEED+' theme ETF';$('dlg').showModal()});
+  $('ownX').addEventListener('click',()=>$('own').close());
+  $('dlg').addEventListener('close',async()=>{if($('dlg').returnValue!=='ok')return;const tk=$('nTick').value.trim().toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);if(!tk)return;
     const id='U'+Date.now().toString(36).toUpperCase();
     S.custom.push({id,ticker:tk,name:$('nName').value.trim(),fund:$('nName').value.trim(),thesis:$('nThesis').value.trim(),comps:[],holdings:[]});
-    S.th[id]={hold:[]};S.sel=id;S.bucket='My ideas';save();render();$('addq').focus()});
+    S.th[id]={hold:[]};S.sel=id;S.bucket='My ideas';
+    if(SEED&&await loadStock(SEED))S.th[id].hold=[{t:SEED,purity:100}];
+    SEED=null;save();render();$('addq').focus()});
   $('delIdea').addEventListener('click',()=>{const t=cur();if(!t?.user)return;S.custom=S.custom.filter(x=>x.id!==t.id);delete S.th[t.id];S.sel=null;S.bucket='All';save();render()});
   addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(theme(id)&&id!==S.sel){S.sel=id;drawBoard();drawDetail()}});
   roP.observe($('psvg'));

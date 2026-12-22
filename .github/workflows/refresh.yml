@@ -3,14 +3,20 @@ name: Refresh market data
 # Times are Central Standard Time; during daylight time each run lands one hour later.
 #   7:38 am and 11:38 am: the 190 stocks in the 16 themes
 #   3:38 pm: those 190 plus every US-listed common stock (about an hour)
+#   2nd of each month: rebuild "which ETFs own this stock" from the SEC's quarterly N-PORT data
 on:
   schedule:
     - cron: "38 13,17 * * 1-5"
     - cron: "38 21 * * 1-5"
+    - cron: "17 9 2 * *"
   workflow_dispatch:
     inputs:
       full:
         description: "Also refresh every US-listed stock (about an hour)"
+        type: boolean
+        default: false
+      holders:
+        description: "Also rebuild which ETFs own each stock from SEC filings"
         type: boolean
         default: false
 
@@ -33,6 +39,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       FULL: ${{ github.event.schedule == '38 21 * * 1-5' || inputs.full == true }}
+      HOLDERS: ${{ github.event.schedule == '17 9 2 * *' || inputs.holders == true }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -66,6 +73,23 @@ jobs:
           else
             echo "Full pull failed, keeping yesterday's files"
             rm -rf site/stocks
+          fi
+
+      - name: Rebuild which ETFs own each stock
+        if: env.HOLDERS == 'true'
+        run: |
+          if python pipeline/build_holders.py site/holders; then
+            tar czf holders.tgz -C site holders
+            gh release upload data holders.tgz --clobber
+          else
+            echo "SEC build failed, keeping the last version"
+            rm -rf site/holders
+          fi
+
+      - name: Add the stored holder files
+        run: |
+          if [ ! -d site/holders ]; then
+            gh release download data -p holders.tgz -D /tmp 2>/dev/null && tar xzf /tmp/holders.tgz -C site || echo "No holder files stored yet"
           fi
 
       - name: Add the stored stock files
