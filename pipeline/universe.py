@@ -1,0 +1,78 @@
+# Theme universe for the ETF idea lab.
+# purity = estimated % of the company's revenue tied to the theme (analyst estimate, editable in the tool)
+# comps = existing US-listed ETFs closest to the theme (Tema funds flagged by tema=True in TEMA_FUNDS)
+
+TEMA_FUNDS = ["VOLT", "LAZR", "PSOX", "DISK", "ARMY", "DICE", "WELD", "PRVT", "TOLL",
+              "NASA", "HLTH", "CANC", "HRTS", "DSPY", "ICOM", "THRU"]
+
+THEMES = [
+  # ---------------- AI infrastructure ----------------
+  dict(id="COOL", name="Data Center Cooling & Thermal", bucket="AI Infrastructure",
+       comps=["RACK", "VOLT", "GRID"],
+       holdings=[("VRT", 80), ("MOD", 45), ("NVT", 35), ("SBGSY", 25), ("SPXC", 20), ("AAON", 25),
+                 ("ETN", 20), ("TT", 15), ("JCI", 12), ("CARR", 8), ("DKILY", 8), ("ECL", 5)]),
+  dict(id="GENS", name="On-Site AI Power", bucket="AI Infrastructure",
+       comps=["VOLT", "GRID", "NLR"],
+       holdings=[("BE", 60), ("TLN", 40), ("SIEGY", 35), ("GEV", 30), ("VST", 20), ("CEG", 20),
+                 ("CMI", 15), ("GNRC", 15), ("RYCEY", 10), ("CAT", 8)]),
+  dict(id="LINK", name="AI Networking & Custom Silicon", bucket="AI Infrastructure",
+       comps=["SMH", "SOXX", "LAZR", "PSOX"],
+       holdings=[("ALAB", 95), ("CRDO", 90), ("ANET", 80), ("MRVL", 70), ("AVGO", 60),
+                 ("CIEN", 40), ("COHR", 35), ("ARM", 30), ("CSCO", 15)]),
+  dict(id="BILD", name="AI Buildout Contractors", bucket="AI Infrastructure",
+       comps=["PAVE", "PKB", "RACK"],
+       holdings=[("STRL", 50), ("FIX", 45), ("EME", 35), ("PWR", 30), ("IESC", 30), ("DY", 30),
+                 ("MYRG", 25), ("PRIM", 20), ("MTZ", 15), ("J", 15), ("ACM", 8)]),
+  # ---------------- Real assets ----------------
+  dict(id="ROCK", name="Aggregates & Heavy Materials", bucket="Real Assets",
+       comps=["PKB", "PAVE", "XLB"],
+       holdings=[("VMC", 90), ("KNF", 90), ("MLM", 85), ("USLM", 80), ("TTAM", 80), ("EXP", 70),
+                 ("CRH", 65), ("CX", 60), ("ACA", 40)]),
+  dict(id="TOWR", name="Towers & Fiber", bucket="Real Assets",
+       comps=["SRVR", "DTCR", "PRVT"],
+       holdings=[("SBAC", 98), ("CCI", 95), ("CLNXF", 95), ("AMT", 90), ("UNIT", 90), ("LUMN", 30)]),
+  dict(id="DCRE", name="Data Center Real Estate", bucket="Real Assets",
+       comps=["DTCR", "SRVR", "PRVT"],
+       holdings=[("EQIX", 95), ("DLR", 95), ("GDS", 95), ("VNET", 95), ("APLD", 70), ("CORZ", 60),
+                 ("IREN", 40), ("CIFR", 40), ("WULF", 40), ("IRM", 25)]),
+  dict(id="H2O", name="Water Infrastructure", bucket="Real Assets",
+       comps=["PHO", "FIW", "CGW"],
+       holdings=[("AWK", 100), ("MWA", 100), ("BMI", 100), ("CWT", 100), ("AWR", 90), ("XYL", 90),
+                 ("WTS", 80), ("PNR", 75), ("WTRG", 70), ("FELE", 60), ("VLTO", 60), ("ECL", 30)]),
+  # ---------------- Industrial & defense ----------------
+  dict(id="HULL", name="Naval Shipbuilding & Maritime Defense", bucket="Industrial & Defense",
+       comps=["ITA", "XAR", "ARMY"],
+       holdings=[("HII", 95), ("BWXT", 60), ("CW", 40), ("BCKIY", 40), ("GD", 30), ("BAESY", 15),
+                 ("KTOS", 10), ("LHX", 5)]),
+  dict(id="DRON", name="Drones & Autonomous Systems", bucket="Industrial & Defense",
+       comps=["ITA", "XAR", "ARKQ"],
+       holdings=[("RCAT", 100), ("UMAC", 100), ("AVAV", 90), ("ONDS", 60), ("KTOS", 40), ("TDY", 15),
+                 ("ESLT", 15), ("NOC", 10)]),
+  dict(id="ATOM", name="Nuclear Supply Chain", bucket="Industrial & Defense",
+       comps=["URA", "NLR", "NUKZ"],
+       holdings=[("LEU", 100), ("UEC", 100), ("SMR", 100), ("OKLO", 100), ("BWXT", 90), ("CCJ", 85),
+                 ("CEG", 50), ("CW", 20)]),
+  dict(id="RAIL", name="Rail & Freight", bucket="Industrial & Defense",
+       comps=["IYT", "XTN", "THRU"],
+       holdings=[("UNP", 100), ("CSX", 100), ("NSC", 100), ("CP", 100), ("CNI", 100), ("GBX", 100),
+                 ("WAB", 90), ("TRN", 90), ("GATX", 80)]),
+  # ---------------- Consumer & financials ----------------
+  dict(id="BRKR", name="Insurance Brokers", bucket="Consumer & Financials",
+       comps=["KBWP", "KIE", "IAK"],
+       holdings=[("GSHD", 100), ("TWFG", 100), ("BRO", 95), ("RYAN", 95), ("BWIN", 95), ("AON", 90),
+                 ("AJG", 90), ("MRSH", 85), ("WTW", 85)]),
+  dict(id="MKTS", name="Exchanges & Market Data", bucket="Consumer & Financials",
+       comps=["KCE", "IAI", "DICE"],
+       holdings=[("CME", 100), ("ICE", 100), ("NDAQ", 100), ("CBOE", 100), ("MSCI", 100), ("SPGI", 100),
+                 ("MCO", 100), ("FDS", 100), ("TW", 100), ("MKTX", 100)]),
+  dict(id="WLTH", name="Wealth Management Platforms", bucket="Consumer & Financials",
+       comps=["IAI", "KCE", "XLF"],
+       holdings=[("LPLA", 100), ("WLTH", 100), ("SCHW", 80), ("RJF", 60), ("AMP", 60), ("SEIC", 60),
+                 ("SF", 50), ("HOOD", 40), ("MS", 30)]),
+  dict(id="LIVE", name="Live Events & Sports", bucket="Consumer & Financials",
+       comps=["PEJ", "XLC"],
+       holdings=[("LYV", 100), ("TKO", 100), ("FWONK", 100), ("MSGS", 100), ("MSGE", 100), ("SPHR", 100),
+                 ("BATRA", 100), ("MANU", 100), ("CHDN", 60)]),
+]
+
+BENCH = ["SPY"]

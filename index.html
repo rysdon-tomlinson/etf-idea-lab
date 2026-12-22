@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ETF Idea Lab</title>
+<meta name="claude:search" content="An interactive research tool that ranks niche thematic ETF ideas and lets you build each one: choose holdings, weighting method and caps, then see a backtest against SPY and existing ETFs, risk statistics, fund capacity, holdings overlap with competing funds, and scenario projections. Clean white institutional layout with a ranked idea list on the left and a fund detail view on the right, similar to an ETF issuer's product development screen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1013);--panel:light-dark(#f6f7f8,#17191d);--ink:light-dark(#111214,#eceef1);--mute:light-dark(#5f646c,#9aa0a8);--rule:light-dark(#e3e5e8,#2a2d33);--acc:light-dark(#1846f5,#6f8dff);--acc2:light-dark(#e9eeff,#1c2440);--up:light-dark(#0b7a3b,#3fbf72);--dn:light-dark(#b8262c,#ef6b6f);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--spy:light-dark(#8a8f98,#7d838c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+.up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{border-bottom:3px solid var(--ink);padding:18px max(3vw,16px) 14px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(28px,3.4vw,40px)}
+header p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+.hd-r{display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex:1 1 320px;max-width:460px}
+#q{width:100%;height:44px;border:1px solid var(--rule);border-radius:8px;padding:0 14px;background:var(--bg);font-size:16px}
+.srch{position:relative;width:100%}
+#qr{position:absolute;z-index:20;left:0;right:0;top:48px;background:var(--bg);border:1px solid var(--rule);border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0/.12);max-height:360px;overflow:auto;display:none}
+#qr button{display:flex;gap:10px;width:100%;text-align:left;border:0;background:none;padding:10px 14px;cursor:pointer;align-items:baseline}
+#qr button:hover,#qr button:focus{background:var(--acc2)}
+#qr b{min-width:4.5em}
+.stamp{font-size:13px;color:var(--mute)}
+</style>
+<header>
+  <div>
+    <h1>ETF Idea Lab</h1>
+    <p>Sixteen niche fund concepts, each built from real holdings and tested on market data. Pick an idea, change how it is built, and see what changes.</p>
+  </div>
+  <div class="hd-r">
+    <div class="srch">
+      <label for="q" class="stamp">Search ideas, stocks or existing ETFs</label>
+      <input id="q" type="search" autocomplete="off" placeholder="Try VRT, naval, or SMH">
+      <div id="qr" role="listbox"></div>
+    </div>
+    <div class="stamp" id="stamp">Loading market data…</div>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);min-height:70vh}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+#board{border-right:1px solid var(--rule);background:var(--panel);padding:18px 16px 24px}
+@media(max-width:980px){#board{border-right:0;border-bottom:1px solid var(--rule)}}
+#board h2{font-size:22px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.chip{border:1px solid var(--rule);background:var(--bg);border-radius:999px;padding:0 12px;height:34px;cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+details.wts{border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:0 12px;margin:10px 0}
+details.wts summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:15px}
+.sl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin-bottom:6px}
+input[type=range]{accent-color:var(--acc);width:100%;height:28px}
+#list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+#list button{width:100%;text-align:left;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;cursor:pointer;display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+#list button[aria-current=true]{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+#list .rk{font-weight:800;font-size:18px;grid-row:span 2}
+#list .nm{font-weight:700}
+#list .sc{font-weight:800;font-size:18px;text-align:right}
+#list .sub{font-size:13px;color:var(--mute);grid-column:2/4;display:flex;gap:10px;flex-wrap:wrap}
+.bar{height:4px;background:var(--rule);border-radius:2px;grid-column:2/4;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+select{height:40px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:0 8px;font-size:15px}
+.btn{height:40px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:8px;padding:0 14px;cursor:pointer;font-weight:600}
+.btn.ghost{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+</style>
+<main>
+<aside id="board">
+  <div class="row" style="justify-content:space-between">
+    <h2>Idea board</h2>
+    <button class="btn" id="newIdea" type="button">New idea</button>
+  </div>
+  <div class="chips" id="buckets"></div>
+  <details class="wts" id="wtsBox">
+    <summary>Ranking weights</summary>
+    <div id="sliders"></div>
+    <p class="stamp" style="margin:4px 0 10px">Each factor is scored 0 to 100 across all ideas, then blended with these weights.</p>
+  </details>
+  <div class="row"><label for="sort" class="stamp">Sort by</label>
+    <select id="sort"><option value="score">Overall score</option><option value="inv">Investability</option><option value="mom">Momentum</option><option value="pur">Theme purity</option><option value="ws">White space</option><option value="r1">1Y return</option></select>
+  </div>
+  <ol id="list"></ol>
+</aside>
+
+<style>
+#detail{padding:20px max(3vw,16px) 40px}
+.dh{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+.tick{font-size:clamp(40px,6vw,64px);font-weight:800;font-stretch:118%;line-height:1;letter-spacing:-.01em}
+.fname{font-size:20px;font-weight:700;margin-top:4px}
+.meta{color:var(--mute);font-size:14px;margin-top:2px}
+.score{text-align:right}
+.score b{font-size:44px;font-weight:800;display:block;line-height:1;color:var(--acc)}
+.thesis{max-width:72ch;margin:14px 0 0;font-size:17px}
+.thesis[contenteditable=true]{outline:1px dashed var(--acc);padding:4px}
+.kf{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0;margin:20px 0 8px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.kf div{padding:12px 12px 12px 0}
+.kf span{display:block;font-size:13px;color:var(--mute)}
+.kf b{font-size:24px;font-weight:800}
+section.blk{margin-top:30px}
+section.blk>h3{font-size:22px;margin-bottom:4px}
+section.blk>p.lead{margin:0 0 12px;color:var(--mute);max-width:75ch;font-size:15px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--bg);padding:0 14px;height:36px;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;font-size:13px;box-shadow:0 6px 18px rgb(0 0 0/.12);display:none;white-space:nowrap;z-index:5}
+.lg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:8px 0}
+.lg label{display:flex;gap:6px;align-items:center;cursor:pointer;min-height:32px}
+.sw{width:14px;height:3px;border-radius:2px;display:inline-block}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-weight:600;color:var(--mute);text-align:right;padding:8px 8px;border-bottom:1px solid var(--ink);white-space:nowrap;font-size:13px}
+td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child,th.l,td.l{text-align:left}
+td.nmc{white-space:normal;max-width:16em;color:var(--mute)}
+td input[type=number]{width:4.6em;height:34px;border:1px solid var(--rule);border-radius:6px;padding:0 6px;text-align:right;background:var(--bg);font-size:16px}
+.x{border:0;background:none;cursor:pointer;color:var(--mute);font-size:18px;width:34px;height:34px;border-radius:6px}
+.x:hover{background:var(--acc2);color:var(--ink)}
+.wbar{display:inline-block;height:8px;background:var(--acc);border-radius:2px;vertical-align:middle;margin-left:6px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin:6px 0 12px}
+.ctl label{font-size:13px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
+.ctl input[type=number]{width:6em;height:40px;border:1px solid var(--rule);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px}
+.add{position:relative}
+.add input{height:40px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;width:12em;background:var(--bg);font-size:16px}
+#addr{position:absolute;z-index:10;top:44px;left:0;width:22em;max-width:80vw;background:var(--bg);border:1px solid var(--rule);border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0/.12);display:none;max-height:260px;overflow:auto}
+#addr button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;cursor:pointer}
+#addr button:hover{background:var(--acc2)}
+.tag{display:inline-block;font-size:12px;font-weight:700;background:var(--acc2);color:var(--acc);border-radius:4px;padding:1px 6px;margin-left:6px}
+.ovl{display:grid;gap:8px}
+.ov{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:14px}
+.ov .tr{height:14px;background:var(--panel);border-radius:3px;overflow:hidden}
+.ov .tr i{display:block;height:100%;background:var(--spy);border-radius:3px}
+.ov.tema .tr i{background:var(--acc)}
+.ov small{grid-column:2/4;color:var(--mute);font-size:13px;margin-top:-4px}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}
+.big3 div{border-top:3px solid var(--rule);padding-top:8px}
+.big3 div.base{border-color:var(--acc)}
+.big3 span{font-size:13px;color:var(--mute);display:block}
+.big3 b{font-size:22px;font-weight:800}
+.note{font-size:13px;color:var(--mute);margin-top:8px;max-width:80ch}
+footer{border-top:3px solid var(--ink);padding:20px max(3vw,16px) 40px;font-size:14px;color:var(--mute)}
+footer h3{font-size:18px;color:var(--ink);margin:14px 0 6px}
+footer p{max-width:90ch;margin:6px 0}
+dialog{border:1px solid var(--rule);border-radius:12px;padding:20px;max-width:min(520px,92vw);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.35)}
+dialog input,dialog textarea{width:100%;border:1px solid var(--rule);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:16px;margin:4px 0 10px}
+.warn{background:light-dark(#fff6e0,#2b2412);border:1px solid light-dark(#f2d28a,#5a4a1e);border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0;display:none}
+</style>
+<article id="detail">
+  <div class="warn" id="synth">These numbers are generated test data for layout only, not real market data.</div>
+  <div class="dh">
+    <div>
+      <div class="tick" id="dTick">&nbsp;</div>
+      <div class="fname" id="dName"></div>
+      <div class="meta" id="dMeta"></div>
+    </div>
+    <div class="score"><span class="stamp">Idea score</span><b id="dScore">–</b><span class="stamp" id="dRank"></span></div>
+  </div>
+  <p class="thesis" id="dThesis"></p>
+  <div class="row"><button class="btn ghost" type="button" id="editThesis">Edit thesis</button><button class="btn ghost" type="button" id="delIdea" hidden>Delete this idea</button></div>
+  <div class="kf" id="kf"></div>
+
+  <section class="blk" id="perf">
+    <h3>Backtest</h3>
+    <p class="lead">Growth of $10,000 holding today's basket at today's weights, rebalanced weekly. Compared with SPY and the closest existing ETFs.</p>
+    <div class="row" style="justify-content:space-between">
+      <div class="seg" id="per"></div>
+      <div class="lg" id="lg"></div>
+    </div>
+    <div class="chart" id="pc"><svg id="psvg" height="320" role="img" aria-label="Backtest chart"></svg><div class="tip" id="ptip"></div></div>
+  </section>
+
+  <section class="blk" id="hold">
+    <h3>Holdings and weights</h3>
+    <p class="lead">Purity is the estimated share of each company's revenue that comes from the theme. Edit any purity, remove a stock, or add one, and every number on the page updates.</p>
+    <div class="ctl">
+      <label>Weighting<select id="wm"><option value="purity">Theme purity</option><option value="liq">Liquidity (proxy for size)</option><option value="equal">Equal</option><option value="custom">Custom</option></select></label>
+      <label>Max position (%)<input id="cap" type="number" min="3" max="50" step="1"></label>
+      <div class="add"><label for="addq" style="font-size:13px;color:var(--mute);display:block;margin-bottom:4px">Add a stock</label><input id="addq" type="search" autocomplete="off" placeholder="Ticker or name"><div id="addr"></div></div>
+      <button class="btn ghost" type="button" id="resetH">Reset to original</button>
+    </div>
+    <div class="scroll"><table class="stack" id="ht"><thead><tr><th>Ticker</th><th class="l">Company</th><th>Purity %</th><th>Weight</th><th>1Y return</th><th>Daily volume</th><th>Div. yield</th><th></th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="hnote"></p>
+  </section>
+
+  <section class="blk" id="risk">
+    <h3>Risk and fund mechanics</h3>
+    <p class="lead">Statistics over the selected backtest period. Sharpe uses the current 13-week T-bill yield as the risk-free rate.</p>
+    <div class="two">
+      <div class="scroll"><table id="rt"><thead><tr><th>Measure</th></tr></thead><tbody></tbody></table></div>
+      <div>
+        <div class="ctl"><label>Expense ratio (%)<input id="er" type="number" min="0" max="2" step="0.05"></label><label>Fund size to test ($M)<input id="aum" type="number" min="10" max="10000" step="10"></label></div>
+        <table id="mt"><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="ovs">
+    <h3>Overlap with existing ETFs</h3>
+    <p class="lead">Share of this idea's weight held by each fund, measured on the fund's top holdings. Tema funds are marked. A low number means the idea is not already for sale.</p>
+    <div class="ovl" id="ovl"></div>
+  </section>
+
+  <section class="blk" id="proj">
+    <h3>Projections</h3>
+    <p class="lead">A range of outcomes for $10,000 over the next three years, from a simple random-walk model. The defaults come from the basket's own beta and volatility; change them to test your own view. This is a scenario tool, not a forecast.</p>
+    <div class="ctl">
+      <label>Expected return (%/yr)<input id="mu" type="number" step="0.5"></label>
+      <label>Volatility (%/yr)<input id="sig" type="number" step="0.5" min="1"></label>
+      <button class="btn ghost" type="button" id="resetP">Use defaults</button>
+    </div>
+    <div class="chart"><svg id="fsvg" height="260" role="img" aria-label="Projection range"></svg></div>
+    <div class="big3" id="b3"></div>
+    <p class="note" id="pnote"></p>
+  </section>
+</article>
+</main>
+
+<footer>
+  <h3>How this works</h3>
+  <p>Prices come from Yahoo Finance and refresh on weekdays at 8 am, 12 pm and 4 pm Central. Returns use weekly closes adjusted for splits and dividends. Daily volume is the median dollar volume over the last three months. Capacity is the largest fund that could build every position in one day while trading no more than 20% of each stock's daily volume. For US-traded ADRs of foreign companies this understates liquidity, since most trading happens on the home exchange.</p>
+  <p>Competitor holdings come from stockanalysis.com and cover each fund's top 25 positions; each fund's as-of date shows next to it. Purity figures are my own estimates from company segment reporting and can be edited above.</p>
+  <p>Backtests apply today's holdings to past prices. That flatters results, because it picks companies already known to have succeeded. Treat the history as a description of how this group of stocks has behaved, not of how a fund would have done.</p>
+  <h3>About</h3>
+  <p>Independent student project by Rysdon Tomlinson, Kansas State University. Not affiliated with or endorsed by Tema ETFs or any fund sponsor. Proposed tickers have not been checked for availability. Nothing here is investment advice.</p>
+</footer>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgf">
+    <h3 style="font-size:22px;margin-bottom:10px">New ETF idea</h3>
+    <label for="nName" class="stamp">Fund name</label><input id="nName" required placeholder="Example: Satellite Broadband ETF">
+    <label for="nTick" class="stamp">Proposed ticker</label><input id="nTick" required maxlength="5" placeholder="SATB">
+    <label for="nThesis" class="stamp">Why this theme matters now</label><textarea id="nThesis" rows="3"></textarea>
+    <p class="stamp">You'll add holdings on the next screen. Your ideas are saved in this browser only.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" value="cancel" formnovalidate>Cancel</button><button class="btn" value="ok">Create</button></div>
+  </form>
+</dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=(x,d=1,s=true)=>x==null||!isFinite(x)?'–':(s&&x>0?'+':'')+(x*100).toFixed(d)+'%';
+const pc=x=>x==null||!isFinite(x)?'':x>=0?'up':'dn';
+const money=x=>x==null||!isFinite(x)?'–':x>=1e9?'$'+(x/1e9).toFixed(x>=1e10?0:1)+'B':x>=1e6?'$'+(x/1e6).toFixed(x>=1e7?0:1)+'M':x>=1e3?'$'+(x/1e3).toFixed(0)+'K':'$'+x.toFixed(0);
+const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
+const BUCKETS=['All','AI Infrastructure','Real Assets','Industrial & Defense','Consumer & Financials','My ideas'];
+const FACT=[['inv','Investability'],['mom','Momentum'],['pur','Theme purity'],['ws','White space']];
+const PER=[['1Y',52],['3Y',156],['5Y',260]];
+let D,W,N, S={sel:null,bucket:'All',sort:'score',rw:{inv:35,mom:30,pur:35,ws:0},per:'3Y',th:{},custom:[],hide:{},er:0.75,aum:100,proj:{}};
+const SAVE_KEY='etf-idea-lab-v1';
+try{Object.assign(S,JSON.parse(localStorage.getItem(SAVE_KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- data access ---------- */
+const okPx=t=>(D.px[t]||[]).filter(x=>x!=null).length>=13;
+const themes=()=>[...D.themes.map(t=>({...t,user:false})),...S.custom.map(t=>({...t,bucket:'My ideas',user:true}))];
+const theme=id=>themes().find(t=>t.id===id);
+function cfg(t){ // user edits layered over the original
+  const c=S.th[t.id]||{};
+  const base=t.holdings.map(h=>({t:h.t,purity:h.purity}));
+  let hs=c.hold?c.hold.map(h=>({...h})):base;
+  hs=hs.filter(h=>okPx(h.t));
+  return {hold:hs,wm:c.wm||'purity',cap:c.cap??(hs.length<=8?20:15),cw:c.cw||{},thesis:c.thesis??t.thesis};
+}
+function setCfg(t,patch){S.th[t.id]={...(S.th[t.id]||{}),...patch};save();}
+
+/* ---------- weights ---------- */
+function weights(c){
+  const hs=c.hold; if(!hs.length) return [];
+  let raw=hs.map(h=>{
+    if(c.wm==='equal') return 1;
+    if(c.wm==='liq') return Math.sqrt(D.info[h.t]?.adv||1);
+    if(c.wm==='custom') return Math.max(0,+(c.cw[h.t]??(100/hs.length)));
+    return Math.max(0,+h.purity||0);
+  });
+  let sum=raw.reduce((a,b)=>a+b,0); if(!sum){raw=raw.map(()=>1);sum=raw.length}
+  let w=raw.map(x=>x/sum), cap=c.cap/100;
+  if(cap*w.length<1) return w.map(()=>1/w.length);
+  for(let k=0;k<50;k++){
+    const over=w.map(x=>x>cap+1e-12); if(!over.some(Boolean)) break;
+    let ex=0; w=w.map((x,i)=>over[i]?(ex+=x-cap,cap):x);
+    const free=w.reduce((a,x,i)=>a+(over[i]||x>=cap-1e-12?0:x),0);
+    w=w.map((x,i)=>x<cap-1e-12&&!over[i]?x+ex*x/free:x);
+  }
+  return w;
+}
+
+/* ---------- series math (weekly) ---------- */
+function rets(px){const r=new Array(px.length).fill(null);for(let i=1;i<px.length;i++){if(px[i]!=null&&px[i-1]!=null&&px[i-1]>0)r[i]=px[i]/px[i-1]-1}return r}
+const RC={};const R=t=>RC[t]||(RC[t]=rets(D.px[t]||[]));
+function basketRets(hs,w){
+  const n=N, out=new Array(n).fill(null), rs=hs.map(h=>R(h.t));
+  for(let i=1;i<n;i++){let s=0,ws=0;for(let j=0;j<rs.length;j++){const r=rs[j][i];if(r!=null){s+=w[j]*r;ws+=w[j]}}if(ws>0.5)out[i]=s/ws}
+  return out;
+}
+function stats(r,b,len){
+  const n=r.length, st=Math.max(1,n-len); let v=1,pk=1,mdd=0,arr=[],brr=[];
+  for(let i=st;i<n;i++){const x=r[i];if(x==null)continue;v*=1+x;pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1);arr.push(x);if(b)brr.push(b[i]??0)}
+  const k=arr.length; if(k<20) return null;
+  const m=arr.reduce((a,x)=>a+x,0)/k, sd=Math.sqrt(arr.reduce((a,x)=>a+(x-m)**2,0)/(k-1));
+  const cagr=v**(52/k)-1, vol=sd*Math.sqrt(52);
+  let beta=null,corr=null;
+  if(b){const mb=brr.reduce((a,x)=>a+x,0)/k;let cv=0,vb=0,va=0;for(let i=0;i<k;i++){cv+=(arr[i]-m)*(brr[i]-mb);vb+=(brr[i]-mb)**2;va+=(arr[i]-m)**2}beta=cv/vb;corr=cv/Math.sqrt(vb*va)}
+  return {tot:v-1,cagr,vol,sharpe:(cagr-D.rf)/vol,mdd,beta,corr,weeks:k};
+}
+function trail(r,len){let v=1,c=0;for(let i=r.length-len;i<r.length;i++){if(i<1)continue;if(r[i]!=null){v*=1+r[i];c++}}return c>len*0.6?v-1:null}
+function stockR1(t){const p=D.px[t];if(!p)return null;const a=p[p.length-1],b=p[p.length-53];return a&&b?a/b-1:null}
+
+/* ---------- overlap ---------- */
+function overlap(hs,w){
+  const mine={};hs.forEach((h,i)=>mine[h.t]=w[i]);
+  return Object.entries(D.funds).map(([f,v])=>{
+    const shared=v.top.filter(([s])=>mine[s]!=null);
+    const ourW=shared.reduce((a,[s])=>a+mine[s],0);
+    const theirW=shared.reduce((a,[,x])=>a+x,0)/100;
+    return {f,ourW,theirW,names:shared.map(([s])=>s),asof:v.asof,n:v.n,tema:D.tema.includes(f)};
+  }).filter(o=>o.names.length).sort((a,b)=>b.ourW-a.ourW);
+}
+
+/* ---------- evaluate one idea ---------- */
+const spyR=()=>R('SPY');
+function evalTheme(t){
+  const c=cfg(t), w=weights(c), r=basketRets(c.hold,w), len=PER.find(p=>p[0]===S.per)[1];
+  const st=stats(r,spyR(),len);
+  const pur=c.hold.reduce((a,h,i)=>a+w[i]*(+h.purity||0),0);
+  const capAum=Math.min(...c.hold.map((h,i)=>w[i]>0?0.2*(D.info[h.t]?.adv||0)/w[i]:Infinity));
+  const days=Math.max(...c.hold.map((h,i)=>S.aum*1e6*w[i]/(0.2*(D.info[h.t]?.adv||1))));
+  const ov=overlap(c.hold,w);
+  const dy=c.hold.reduce((a,h,i)=>a+w[i]*(D.info[h.t]?.dy||0),0);
+  const top5=[...w].sort((a,b)=>b-a).slice(0,5).reduce((a,x)=>a+x,0);
+  const effN=1/w.reduce((a,x)=>a+x*x,0);
+  return {t,c,w,r,st,pur,capAum,days,ov,dy,top5,effN,m6:trail(r,26),m12:trail(r,52),r1:trail(r,52),maxOv:ov[0]?.ourW||0};
+}
+function rankAll(){
+  const ev=themes().filter(t=>cfg(t).hold.length).map(evalTheme);
+  const norm=(k,f)=>{const v=ev.map(f).filter(x=>x!=null&&isFinite(x));const lo=Math.min(...v),hi=Math.max(...v);ev.forEach(e=>{const x=f(e);e[k]=x==null||!isFinite(x)?0:hi>lo?100*(x-lo)/(hi-lo):50})};
+  norm('s_inv',e=>Math.log10(Math.max(e.capAum,1)));
+  norm('s_mom',e=>e.m6==null&&e.m12==null?null:((e.m6??e.m12)+(e.m12??e.m6))/2);
+  ev.forEach(e=>{e.s_pur=e.pur;e.s_ws=100*(1-Math.min(1,e.maxOv))});
+  const tw=Object.values(S.rw).reduce((a,b)=>a+b,0)||1;
+  ev.forEach(e=>e.score=(S.rw.inv*e.s_inv+S.rw.mom*e.s_mom+S.rw.pur*e.s_pur+S.rw.ws*e.s_ws)/tw);
+  [...ev].sort((a,b)=>b.score-a.score).forEach((e,i)=>e.rank=i+1);
+  return ev;
+}
+
+/* ---------- board ---------- */
+let EV=[];
+function drawBoard(){
+  $('buckets').innerHTML=BUCKETS.filter(b=>b!=='My ideas'||S.custom.length).map(b=>`<button class="chip" type="button" data-b="${esc(b)}" aria-pressed="${S.bucket===b}">${esc(b)}</button>`).join('');
+  $('sliders').innerHTML=FACT.map(([k,l])=>`<div class="sl"><label for="rw_${k}">${l}</label><input type="range" id="rw_${k}" min="0" max="100" step="5" value="${S.rw[k]}" data-k="${k}"><span>${S.rw[k]}</span></div>`).join('');
+  $('sort').value=S.sort;
+  const key={score:e=>e.score,inv:e=>e.s_inv,mom:e=>e.s_mom,pur:e=>e.s_pur,ws:e=>e.s_ws,r1:e=>e.r1??-9}[S.sort];
+  const vis=EV.filter(e=>S.bucket==='All'||e.t.bucket===S.bucket).sort((a,b)=>key(b)-key(a));
+  $('list').innerHTML=vis.map(e=>`<li><button type="button" data-id="${esc(e.t.id)}" aria-current="${e.t.id===S.sel}">
+    <span class="rk">${e.rank}</span><span class="nm">${esc(e.t.ticker)} <span class="mute" style="font-weight:400">${esc(e.t.name)}</span></span><span class="sc">${e.score.toFixed(0)}</span>
+    <span class="bar"><i style="width:${e.score.toFixed(0)}%"></i></span>
+    <span class="sub"><span>${esc(e.t.bucket)}</span><span class="${pc(e.r1)}">1Y ${pct(e.r1,0)}</span><span>overlap ${(e.maxOv*100).toFixed(0)}%${e.ov[0]?' '+esc(e.ov[0].f):''}</span></span></button></li>`).join('');
+}
+
+/* ---------- detail ---------- */
+const SECS=['perf','risk','ovs','proj','kf'];
+function drawEmpty(t){
+  SECS.forEach(id=>$(id).hidden=true);
+  $('dTick').textContent=t.ticker;$('dName').textContent=t.fund||t.name;$('dMeta').textContent='My idea · no holdings yet';
+  $('dScore').textContent='–';$('dRank').textContent='Add at least one stock to score it';
+  $('dThesis').textContent=cfg(t).thesis||'No thesis yet. Click Edit thesis to write one.';$('delIdea').hidden=false;
+  $('wm').value=cfg(t).wm;$('cap').value=cfg(t).cap;
+  $('ht').tBodies[0].innerHTML='<tr><td colspan="8" class="l mute" style="white-space:normal">Search for a ticker in Add a stock to start building this fund. Any stock tracked in the lab can be added.</td></tr>';
+}
+function drawDetail(){
+  const t0=theme(S.sel); if(t0&&!cfg(t0).hold.length){drawEmpty(t0);return}
+  SECS.forEach(id=>$(id).hidden=false);
+  const e=EV.find(x=>x.t.id===S.sel)||EV[0]; if(!e) return; S.sel=e.t.id;
+  const t=e.t,c=e.c,st=e.st;
+  $('dTick').textContent=t.ticker; $('dName').textContent=t.fund||t.name;
+  $('dMeta').textContent=`${t.bucket} · ${c.hold.length} holdings · proposed ticker`;
+  $('dScore').textContent=e.score.toFixed(0); $('dRank').textContent=`Rank ${e.rank} of ${EV.length}`;
+  $('dThesis').textContent=c.thesis||'No thesis yet. Click Edit thesis to write one.';
+  $('delIdea').hidden=!t.user;
+  const kf=[['1Y return',pct(e.r1),pc(e.r1)],[S.per+' annualized',pct(st?.cagr),pc(st?.cagr)],['Volatility',pct(st?.vol,1,false)],['Sharpe ratio',st?st.sharpe.toFixed(2):'–'],['Max drawdown',pct(st?.mdd),'dn'],['Capacity, 1 day',money(e.capAum)]];
+  $('kf').innerHTML=kf.map(([l,v,k])=>`<div><span>${l}</span><b class="${k||''}">${v}</b></div>`).join('');
+  $('per').innerHTML=PER.map(([p])=>`<button type="button" data-p="${p}" aria-pressed="${S.per===p}">${p}</button>`).join('');
+  drawHoldings(e); drawPerf(e); drawRisk(e); drawOverlap(e); drawProj(e);
+  if(location.hash.slice(1)!==t.id) history.replaceState(null,'','#'+t.id);
+}
+
+function drawHoldings(e){
+  const c=e.c;
+  $('wm').value=c.wm; $('cap').value=c.cap;
+  const mx=Math.max(...e.w,0.0001);
+  const rows=c.hold.map((h,i)=>({h,w:e.w[i],inf:D.info[h.t]||{}})).sort((a,b)=>b.w-a.w);
+  const dropped=(S.th[e.t.id]?.hold||e.t.holdings).map(h=>h.t).filter(t=>!okPx(t));
+  $('hnote').textContent=dropped.length?`Left out for now, too little price history from the data source: ${dropped.join(', ')}.`:'';
+  $('ht').tBodies[0].innerHTML=rows.map(({h,w,inf})=>{const r1=stockR1(h.t);return `<tr>
+    <td><b>${esc(h.t)}</b></td><td class="nmc l">${esc(inf.name||'')}</td>
+    <td><input type="number" min="0" max="100" step="5" value="${esc(h.purity)}" data-pur="${esc(h.t)}" aria-label="Purity for ${esc(h.t)}"></td>
+    <td>${c.wm==='custom'?`<input type="number" min="0" max="100" step="1" value="${esc((c.cw[h.t]??+(100/c.hold.length).toFixed(1)))}" data-cw="${esc(h.t)}" aria-label="Raw weight for ${esc(h.t)}"> `:''}${(w*100).toFixed(1)}%<span class="wbar" style="width:${(40*w/mx).toFixed(0)}px"></span></td>
+    <td class="${pc(r1)}">${pct(r1)}</td><td>${money(inf.adv)}</td><td>${inf.dy?pct(inf.dy,1,false):'–'}</td>
+    <td><button class="x" type="button" data-rm="${esc(h.t)}" aria-label="Remove ${esc(h.t)}">×</button></td></tr>`}).join('');
+}
+
+function series(r,len){const n=r.length,st=Math.max(1,n-len);let v=10000;const out=[];for(let i=st;i<n;i++){if(r[i]!=null)v*=1+r[i];out.push(v)}return out}
+const PS=[];
+function drawPerf(e){
+  const len=PER.find(p=>p[0]===S.per)[1], dates=D.weeks.slice(Math.max(1,N-len));
+  const lines=[{k:'basket',n:e.t.ticker,col:'--s1',r:e.r,w:2.5}, {k:'SPY',n:'SPY',col:'--spy',r:spyR(),w:1.75}]
+    .concat((e.t.comps||[]).filter(f=>D.px[f]).slice(0,3).map((f,i)=>({k:f,n:f,col:['--s2','--s3','--s4'][i],r:R(f),w:1.5,young:R(f).slice(N-len+1).filter(x=>x!=null).length<len*0.9})));
+  $('lg').innerHTML=lines.map(l=>`<label><input type="checkbox" data-hide="${esc(l.k)}" ${S.hide[l.k]?'':'checked'} ${l.k==='basket'?'disabled':''}><span class="sw" style="background:var(${l.col})"></span>${esc(l.n)}${D.tema.includes(l.k)?'<span class="tag">Tema</span>':''}${l.young?' <span class="mute">(too new for this period)</span>':''}</label>`).join('');
+  PS.length=0; lines.filter(l=>!S.hide[l.k]&&!l.young).forEach(l=>{
+    // start each line when it has data; flat 10,000 before inception
+    const n=N,st=Math.max(1,n-len);let v=10000,started=false;const pts=[];
+    for(let i=st;i<n;i++){if(l.r[i]!=null){v*=1+l.r[i];started=true}pts.push(started?v:null)}
+    PS.push({...l,pts});
+  });
+  PS.dates=dates; plot();
+}
+function plot(){
+  const svg=$('psvg'),W0=svg.clientWidth||700,H=320,ml=48,mr=56,mt=10,mb=28; if(!PS.length) return;
+  const all=PS.flatMap(l=>l.pts.filter(x=>x!=null)),lo=Math.min(...all),hi=Math.max(...all);
+  const n=PS.dates.length, x=i=>ml+(W0-ml-mr)*i/(n-1);
+  const L=Math.log, y=v=>mt+(H-mt-mb)*(1-(L(v)-L(lo*0.97))/(L(hi*1.03)-L(lo*0.97)));
+  const ticks=[];{const step=[500,1000,2000,2500,5000,10000,20000,50000].find(s=>(hi-lo)/s<=5)||100000;for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)ticks.push(v)}
+  let s=ticks.map(v=>`<line x1="${ml}" x2="${W0-mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${ml-6}" y="${y(v)+4}" font-size="12" fill="var(--mute)" text-anchor="end">${money(v)}</text>`).join('');
+  const yrs=[];PS.dates.forEach((d,i)=>{if(i&&d.slice(0,4)!==PS.dates[i-1].slice(0,4))yrs.push([i,d.slice(0,4)])});
+  s+=yrs.map(([i,yv])=>`<text x="${x(i)}" y="${H-8}" font-size="12" fill="var(--mute)" text-anchor="middle">${yv}</text>`).join('');
+  s+=`<line x1="${ml}" x2="${W0-mr}" y1="${y(10000)}" y2="${y(10000)}" stroke="var(--mute)" stroke-dasharray="3 3"/>`;
+  [...PS].reverse().forEach(l=>{let d='';l.pts.forEach((v,i)=>{if(v==null)return;d+=(d&&l.pts[i-1]!=null?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)});s+=`<path d="${d}" fill="none" stroke="var(${l.col})" stroke-width="${l.w}" stroke-linejoin="round" stroke-linecap="round"/>`});
+  // end labels, nudged apart
+  const ends=PS.map(l=>({l,v:l.pts[l.pts.length-1],yy:y(l.pts[l.pts.length-1])})).sort((a,b)=>a.yy-b.yy);
+  for(let i=1;i<ends.length;i++)if(ends[i].yy-ends[i-1].yy<15)ends[i].yy=ends[i-1].yy+15;
+  s+=ends.map(o=>`<text x="${W0-mr+6}" y="${o.yy+4}" font-size="12" font-weight="700" fill="var(--ink)">${esc(o.l.n)}</text>`).join('');
+  s+=`<line id="xh" y1="${mt}" y2="${H-mb}" stroke="var(--ink)" stroke-width="1" visibility="hidden"/><rect id="hit" x="${ml}" y="0" width="${W0-ml-mr}" height="${H}" fill="transparent"/>`;
+  svg.setAttribute('viewBox',`0 0 ${W0} ${H}`); svg.innerHTML=s;
+  const hit=$('hit'),tip=$('ptip'),xh=$('xh');
+  const mv=ev=>{const bb=svg.getBoundingClientRect(),px=(ev.touches?ev.touches[0].clientX:ev.clientX)-bb.left;const i=Math.max(0,Math.min(n-1,Math.round((px-ml)/(W0-ml-mr)*(n-1))));
+    xh.setAttribute('x1',x(i));xh.setAttribute('x2',x(i));xh.setAttribute('visibility','visible');
+    tip.innerHTML=`<div class="mute">${esc(PS.dates[i])}</div>`+PS.map(l=>`<div><span class="sw" style="background:var(${l.col})"></span> ${esc(l.n)} <b>${l.pts[i]==null?'–':money(l.pts[i])}</b></div>`).join('');
+    tip.style.display='block';const tx=x(i)+14;tip.style.left=(tx+tip.offsetWidth>W0?x(i)-tip.offsetWidth-14:tx)+'px';tip.style.top='10px'};
+  const out=()=>{tip.style.display='none';xh.setAttribute('visibility','hidden')};
+  hit.addEventListener('pointermove',mv);hit.addEventListener('pointerleave',out);hit.addEventListener('touchmove',mv,{passive:true});
+}
+const roP=new ResizeObserver(()=>plot());
+
+function drawRisk(e){
+  const len=PER.find(p=>p[0]===S.per)[1];
+  const cols=[{n:e.t.ticker,st:e.st}, {n:'SPY',st:stats(spyR(),spyR(),len)}].concat((e.t.comps||[]).filter(f=>D.px[f]).slice(0,3).map(f=>({n:f,st:R(f).slice(N-len+1).filter(x=>x!=null).length<len*0.9?null:stats(R(f),spyR(),len),young:R(f).slice(N-len+1).filter(x=>x!=null).length<len*0.9})));
+  $('rt').tHead.rows[0].innerHTML='<th>Measure</th>'+cols.map(c=>`<th>${esc(c.n)}</th>`).join('');
+  const rows=[['Total return',s=>pct(s.tot)],['Annualized return',s=>pct(s.cagr)],['Volatility',s=>pct(s.vol,1,false)],['Sharpe ratio',s=>s.sharpe.toFixed(2)],['Max drawdown',s=>pct(s.mdd)],['Beta to SPY',s=>s.beta.toFixed(2)],['Correlation to SPY',s=>s.corr.toFixed(2)]];
+  $('rt').tBodies[0].innerHTML=rows.map(([l,f])=>`<tr><td>${l}</td>${cols.map(c=>`<td>${c.st?f(c.st):'–'}</td>`).join('')}</tr>`).join('')+
+    `<tr><td colspan="${cols.length+1}" class="mute l" style="white-space:normal;border:0">${cols.some(c=>c.young)?'Dashes mark funds that launched partway through this period. Try the 1Y view.':''}</td></tr>`;
+  $('er').value=S.er; $('aum').value=S.aum;
+  const net=e.st?e.st.cagr-S.er/100:null;
+  const mt=[['Weighted theme purity',e.pur.toFixed(0)+'%'],['Top 5 positions',pct(e.top5,1,false)],['Effective number of stocks',e.effN.toFixed(1)],['Dividend yield',pct(e.dy,2,false)],['Annualized return after fees',pct(net)],['Days to build a $'+S.aum+'M fund',e.days<1?'under 1 day':e.days.toFixed(1)+' days'],['Fund capacity in 1 day',money(e.capAum)],['Fees on $'+S.aum+'M per year',money(S.aum*1e6*S.er/100)]];
+  $('mt').tBodies[0].innerHTML=mt.map(([l,v])=>`<tr><td>${l}</td><td><b>${v}</b></td></tr>`).join('');
+}
+
+function drawOverlap(e){
+  const ov=e.ov.slice(0,8);
+  $('ovl').innerHTML=ov.length?ov.map(o=>`<div class="ov${o.tema?' tema':''}"><b>${esc(o.f)}${o.tema?'<span class="tag">Tema</span>':''}</b><span class="tr"><i style="width:${(o.ourW*100).toFixed(1)}%"></i></span><span>${(o.ourW*100).toFixed(0)}%</span>
+    <small>Shared: ${o.names.map(esc).join(', ')} · ${o.n} holdings, top 25 checked, as of ${esc(o.asof)}</small></div>`).join('')
+    :'<p class="mute">None of the 40 funds checked holds these stocks in its top positions. This is open space.</p>';
+}
+
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function drawProj(e){
+  const st3=stats(e.r,spyR(),156)||e.st, beta=st3?.beta??1, vol=st3?.vol??0.2;
+  const defMu=+(100*(D.rf+beta*0.05)).toFixed(1), defSig=+(100*vol).toFixed(1);
+  const p=S.proj[e.t.id]||{}; const mu=(p.mu??defMu)/100, sig=(p.sig??defSig)/100;
+  $('mu').value=(mu*100).toFixed(1); $('sig').value=(sig*100).toFixed(1);
+  // lognormal quantiles by month, closed form
+  const z={p10:-1.2816,p50:0,p90:1.2816}, M=36, q=k=>Array.from({length:M+1},(_,m)=>{const t=m/12;return 10000*Math.exp((Math.log(1+mu)-sig*sig/2)*t+z[k]*sig*Math.sqrt(t))});
+  const P={p10:q('p10'),p50:q('p50'),p90:q('p90')};
+  const svg=$('fsvg'),W0=svg.clientWidth||600,H=260,ml=8,mr=70,mt=10,mb=26, hi=P.p90[M]*1.05, lo=Math.min(P.p10[M],10000)*0.95;
+  const x=m=>ml+(W0-ml-mr)*m/M, y=v=>mt+(H-mt-mb)*(1-(v-lo)/(hi-lo));
+  let s=`<path d="M${P.p90.map((v,m)=>x(m)+','+y(v)).join('L')}L${[...P.p10].reverse().map((v,i)=>x(M-i)+','+y(v)).join('L')}Z" fill="var(--s1)" opacity=".16"/>`;
+  s+=['p10','p90'].map(k=>`<path d="M${P[k].map((v,m)=>x(m)+','+y(v)).join('L')}" fill="none" stroke="var(--s1)" stroke-width="1" opacity=".6"/>`).join('');
+  s+=`<path d="M${P.p50.map((v,m)=>x(m)+','+y(v)).join('L')}" fill="none" stroke="var(--s1)" stroke-width="2.5"/>`;
+  s+=`<line x1="${ml}" x2="${W0-mr}" y1="${y(10000)}" y2="${y(10000)}" stroke="var(--mute)" stroke-dasharray="3 3"/>`;
+  s+=[['p90','Bull'],['p50','Base'],['p10','Bear']].map(([k,l])=>`<text x="${W0-mr+6}" y="${y(P[k][M])+4}" font-size="12" font-weight="700" fill="var(--ink)">${l}</text>`).join('');
+  s+=[0,12,24,36].map(m=>`<text x="${x(m)}" y="${H-6}" font-size="12" fill="var(--mute)" text-anchor="${m?m===36?'end':'middle':'start'}">${m?'Year '+m/12:'Today'}</text>`).join('');
+  svg.setAttribute('viewBox',`0 0 ${W0} ${H}`); svg.innerHTML=s;
+  $('b3').innerHTML=[['Bear case, 10th percentile','p10',''],['Base case, median','p50','base'],['Bull case, 90th percentile','p90','']].map(([l,k,c])=>`<div class="${c}"><span>${l}</span><b>${money(P[k][M])}</b><span class="${pc(P[k][M]/10000-1)}">${pct((P[k][M]/10000)**(1/3)-1)} a year</span></div>`).join('');
+  $('pnote').textContent=`Default expected return = T-bill yield (${(D.rf*100).toFixed(1)}%) plus the basket's 3-year beta (${beta.toFixed(2)}) times a 5% equity risk premium. Default volatility is the basket's 3-year historical volatility.`;
+  $('pnote').dataset.mu=defMu;$('pnote').dataset.sig=defSig;
+}
+
+/* ---------- search ---------- */
+function searchIdx(q){
+  q=q.trim().toLowerCase(); if(!q) return [];
+  const out=[];
+  themes().forEach(t=>{if((t.ticker+' '+t.name+' '+(t.fund||'')+' '+t.bucket).toLowerCase().includes(q))out.push({k:'idea',id:t.id,a:t.ticker,b:t.fund||t.name})});
+  const held={};themes().forEach(t=>cfg(t).hold.forEach(h=>(held[h.t]=held[h.t]||[]).push(t)));
+  Object.entries(D.info).forEach(([s,i])=>{if(s.startsWith('^'))return;if(s.toLowerCase().startsWith(q)||(i.name||'').toLowerCase().includes(q)){
+    if(held[s]) held[s].forEach(t=>out.push({k:'stock',id:t.id,a:s,b:`${i.name}, held in ${t.ticker}`}));
+    else if(D.funds[s]) out.push({k:'fund',a:s,b:`${i.name}, existing ETF`,id:(EV.find(e=>e.ov.some(o=>o.f===s))||{}).t?.id});
+  }});
+  return out.slice(0,14);
+}
+function showQ(){const r=searchIdx($('q').value);$('qr').style.display=r.length?'block':'none';
+  $('qr').innerHTML=r.map(o=>`<button type="button" data-id="${esc(o.id||'')}" data-k="${o.k}"><b>${esc(o.a)}</b><span>${esc(o.b)}</span></button>`).join('')}
+
+/* ---------- render all ---------- */
+function render(){EV=rankAll();drawBoard();drawDetail();}
+
+/* ---------- events ---------- */
+function bind(){
+  $('buckets').addEventListener('click',ev=>{const b=ev.target.closest('[data-b]');if(!b)return;S.bucket=b.dataset.b;save();drawBoard()});
+  $('sliders').addEventListener('input',ev=>{const k=ev.target.dataset.k;if(!k)return;S.rw[k]=+ev.target.value;ev.target.nextElementSibling.textContent=ev.target.value;save();render()});
+  $('sort').addEventListener('change',ev=>{S.sort=ev.target.value;save();drawBoard()});
+  $('list').addEventListener('click',ev=>{const b=ev.target.closest('[data-id]');if(!b)return;S.sel=b.dataset.id;save();drawBoard();drawDetail();if(innerWidth<980)$('detail').scrollIntoView({behavior:'smooth'})});
+  $('per').addEventListener('click',ev=>{const b=ev.target.closest('[data-p]');if(!b)return;S.per=b.dataset.p;save();render()});
+  $('lg').addEventListener('change',ev=>{const k=ev.target.dataset.hide;if(!k)return;S.hide[k]=!ev.target.checked;save();drawDetail()});
+  const cur=()=>theme(S.sel);
+  $('wm').addEventListener('change',ev=>{setCfg(cur(),{wm:ev.target.value});render()});
+  $('cap').addEventListener('change',ev=>{const v=Math.max(3,Math.min(50,+ev.target.value||10));setCfg(cur(),{cap:v});render()});
+  $('ht').addEventListener('change',ev=>{const t=cur(),c=cfg(t);
+    if(ev.target.dataset.pur){const s=ev.target.dataset.pur;setCfg(t,{hold:c.hold.map(h=>h.t===s?{...h,purity:Math.max(0,Math.min(100,+ev.target.value||0))}:h)});render()}
+    if(ev.target.dataset.cw){setCfg(t,{cw:{...c.cw,[ev.target.dataset.cw]:+ev.target.value||0}});render()}});
+  $('ht').addEventListener('click',ev=>{const b=ev.target.closest('[data-rm]');if(!b)return;const t=cur(),c=cfg(t);if(c.hold.length<=(t.user?1:3))return;setCfg(t,{hold:c.hold.filter(h=>h.t!==b.dataset.rm)});render()});
+  $('resetH').addEventListener('click',()=>{const t=cur();const th=S.th[t.id]||{};S.th[t.id]={thesis:th.thesis};if(t.user)S.th[t.id].hold=th.hold;save();render()});
+  const addList=()=>{const q=$('addq').value.trim().toLowerCase(),have=new Set(cfg(cur()).hold.map(h=>h.t));
+    const r=q?Object.entries(D.info).filter(([s,i])=>!s.startsWith('^')&&!D.funds[s]&&s!=='SPY'&&!have.has(s)&&(s.toLowerCase().startsWith(q)||(i.name||'').toLowerCase().includes(q))).slice(0,10):[];
+    $('addr').style.display=r.length?'block':'none';$('addr').innerHTML=r.map(([s,i])=>`<button type="button" data-add="${esc(s)}"><b>${esc(s)}</b> <span class="mute">${esc(i.name)}</span></button>`).join('')};
+  $('addq').addEventListener('input',addList);
+  $('addr').addEventListener('click',ev=>{const b=ev.target.closest('[data-add]');if(!b)return;const t=cur(),c=cfg(t);setCfg(t,{hold:[...c.hold,{t:b.dataset.add,purity:50}]});$('addq').value='';$('addr').style.display='none';render()});
+  $('er').addEventListener('change',ev=>{S.er=Math.max(0,+ev.target.value||0);save();drawDetail()});
+  $('aum').addEventListener('change',ev=>{S.aum=Math.max(10,+ev.target.value||100);save();render()});
+  $('mu').addEventListener('change',ev=>{S.proj[S.sel]={...(S.proj[S.sel]||{}),mu:+ev.target.value};save();drawDetail()});
+  $('sig').addEventListener('change',ev=>{S.proj[S.sel]={...(S.proj[S.sel]||{}),sig:Math.max(1,+ev.target.value)};save();drawDetail()});
+  $('resetP').addEventListener('click',()=>{delete S.proj[S.sel];save();drawDetail()});
+  $('editThesis').addEventListener('click',()=>{const p=$('dThesis');if(p.contentEditable==='true'){p.contentEditable='false';setCfg(cur(),{thesis:p.textContent.trim()});$('editThesis').textContent='Edit thesis'}else{p.contentEditable='true';p.focus();$('editThesis').textContent='Save thesis'}});
+  $('q').addEventListener('input',showQ);$('q').addEventListener('focus',showQ);
+  document.addEventListener('click',ev=>{if(!ev.target.closest('.srch'))$('qr').style.display='none';if(!ev.target.closest('.add'))$('addr').style.display='none'});
+  $('qr').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!b.dataset.id)return;S.sel=b.dataset.id;S.bucket='All';save();$('qr').style.display='none';$('q').value='';render();$('detail').scrollIntoView({behavior:'smooth'})});
+  $('newIdea').addEventListener('click',()=>{$('dlgf').reset();$('dlg').showModal()});
+  $('dlg').addEventListener('close',()=>{if($('dlg').returnValue!=='ok')return;const tk=$('nTick').value.trim().toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);if(!tk)return;
+    const id='U'+Date.now().toString(36).toUpperCase();
+    S.custom.push({id,ticker:tk,name:$('nName').value.trim(),fund:$('nName').value.trim(),thesis:$('nThesis').value.trim(),comps:[],holdings:[]});
+    S.th[id]={hold:[]};S.sel=id;S.bucket='My ideas';save();render();$('addq').focus()});
+  $('delIdea').addEventListener('click',()=>{const t=cur();if(!t?.user)return;S.custom=S.custom.filter(x=>x.id!==t.id);delete S.th[t.id];S.sel=null;S.bucket='All';save();render()});
+  addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(theme(id)&&id!==S.sel){S.sel=id;drawBoard();drawDetail()}});
+  roP.observe($('psvg'));
+  addEventListener('claude:export',ev=>ev.detail.setRows('#list',[...EV].sort((a,b)=>a.rank-b.rank).map(e=>({Rank:e.rank,Ticker:e.t.ticker,Fund:e.t.fund||e.t.name,Theme:e.t.bucket,Score:e.score.toFixed(0),'1Y return':pct(e.r1),'Top overlap':e.ov[0]?`${(e.ov[0].ourW*100).toFixed(0)}% ${e.ov[0].f}`:'none'}))));
+}
+
+
+/* ---------- boot ---------- */
+async function boot(){
+  const res=await fetch('data.json',{cache:'no-cache'});if(!res.ok)throw new Error('data '+res.status);const rd=res.body.getReader();let got=0,chunks=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;$('stamp').textContent=`Loading market data… ${(got/1024).toFixed(0)} KB`}
+  D=JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));N=D.weeks.length;
+  if(D.synthetic)$('synth').style.display='block';
+  const up=new Date(D.updated);
+  $('stamp').textContent=`Prices as of ${up.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}`+(D.failed?.length?` · no data for ${D.failed.join(', ')}`:'');
+  const h=location.hash.slice(1); if(theme(h))S.sel=h;
+  bind(); render();
+  window.claude?.hot?.snapshot?.(()=>S);
+}
+boot().catch(err=>{$('stamp').textContent='Market data is not loaded yet. The first data pull may still be running; reload in a few minutes.';console.error(err)});
+}
+</script>
+</body>
+</html>
