@@ -1,13 +1,23 @@
 name: Refresh market data
 
-# Weekdays at 7:38, 11:38 and 3:38 Central Standard Time (one hour later during daylight time).
+# Times are Central Standard Time; during daylight time each run lands one hour later.
+#   7:38 am and 11:38 am: the 190 stocks in the 16 themes
+#   3:38 pm: those 190 plus every US-listed common stock (about an hour)
 on:
   schedule:
-    - cron: "38 13,17,21 * * 1-5"
+    - cron: "38 13,17 * * 1-5"
+    - cron: "38 21 * * 1-5"
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Also refresh every US-listed stock (about an hour)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: refresh
@@ -16,19 +26,56 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 180
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FULL: ${{ github.event.schedule == '38 21 * * 1-5' || inputs.full == true }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Pull prices from Yahoo Finance
-        run: python pipeline/build.py .
-      - name: Save the new data
+
+      - name: Set up the site folder
         run: |
-          git config user.name "data-refresh-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add data.json
-          git diff --cached --quiet && echo "No change" && exit 0
-          git commit -m "Data refresh $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push
+          mkdir -p site
+          cp index.html site/
+          # Market data lives on the "data" release, not in the project's history, so the project stays small
+          gh release view data >/dev/null 2>&1 || gh release create data --title "Market data" --notes "Data files for the live site, replaced on every refresh."
+          gh release download data -p data.json -D site 2>/dev/null || cp data.json site/data.json
+
+      - name: Pull prices for the 16 themes
+        run: |
+          cp site/data.json /tmp/last_good.json
+          if python pipeline/build.py site; then
+            gh release upload data site/data.json --clobber
+          else
+            echo "Refresh failed, keeping the last good data"
+            cp /tmp/last_good.json site/data.json
+          fi
+
+      - name: Pull every US-listed stock
+        if: env.FULL == 'true'
+        run: |
+          if python pipeline/build_all.py site/stocks; then
+            tar czf stocks.tgz -C site stocks
+            gh release upload data stocks.tgz --clobber
+          else
+            echo "Full pull failed, keeping yesterday's files"
+            rm -rf site/stocks
+          fi
+
+      - name: Add the stored stock files
+        run: |
+          if [ ! -d site/stocks ]; then
+            gh release download data -p stocks.tgz -D /tmp 2>/dev/null && tar xzf /tmp/stocks.tgz -C site || echo "No stock files stored yet"
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

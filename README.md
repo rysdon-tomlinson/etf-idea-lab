@@ -8,7 +8,8 @@ An interactive research tool that ranks 16 niche thematic ETF concepts and lets 
 
 - `index.html` is the whole site: plain HTML, CSS and JavaScript, no build step. Every calculation (weights, backtests, scores, overlap, projections) runs in the browser, so every control updates the page instantly.
 - `data.json` holds five years of weekly prices, liquidity and dividend data for about 190 tickers.
-- `pipeline/build.py` pulls that data from Yahoo Finance. A GitHub Actions workflow (`.github/workflows/refresh.yml`) runs it on weekdays before the open, at midday and after the close, and commits the new `data.json`.
+- `pipeline/build.py` pulls that data from Yahoo Finance for the 16 themes. `pipeline/build_all.py` pulls weekly history for every US-listed common stock (from Nasdaq's symbol directory), so any of them can be added to an idea; the page loads a stock's file only when it is added.
+- A GitHub Actions workflow (`.github/workflows/refresh.yml`) refreshes the theme stocks on weekdays before the open and at midday, refreshes everything after the close, and deploys the site. Market data is stored on the `data` release rather than committed, so the project's history stays small.
 - `pipeline/universe.py` defines each theme's holdings, purity estimates and comparison funds. `pipeline/themes_meta.py` holds the fund names, proposed tickers and theses. `pipeline/comp_holdings.txt` lists the top holdings of 40 existing ETFs used for the overlap scan, with as-of dates.
 
 ## Notes

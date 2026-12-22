@@ -191,7 +191,7 @@ dialog input,dialog textarea{width:100%;border:1px solid var(--rule);border-radi
 
   <section class="blk" id="hold">
     <h3>Holdings and weights</h3>
-    <p class="lead">Purity is the estimated share of each company's revenue that comes from the theme. Edit any purity, remove a stock, or add one, and every number on the page updates.</p>
+    <p class="lead">Purity is the estimated share of each company's revenue that comes from the theme. Edit any purity, remove a stock, or add any US-listed stock, and every number on the page updates.</p>
     <div class="ctl">
       <label>Weighting<select id="wm"><option value="purity">Theme purity</option><option value="liq">Liquidity (proxy for size)</option><option value="equal">Equal</option><option value="custom">Custom</option></select></label>
       <label>Max position (%)<input id="cap" type="number" min="3" max="50" step="1"></label>
@@ -237,7 +237,7 @@ dialog input,dialog textarea{width:100%;border:1px solid var(--rule);border-radi
 
 <footer>
   <h3>How this works</h3>
-  <p>Prices come from Yahoo Finance and refresh on weekdays at 8 am, 12 pm and 4 pm Central. Returns use weekly closes adjusted for splits and dividends. Daily volume is the median dollar volume over the last three months. Capacity is the largest fund that could build every position in one day while trading no more than 20% of each stock's daily volume. For US-traded ADRs of foreign companies this understates liquidity, since most trading happens on the home exchange.</p>
+  <p>Prices come from Yahoo Finance. The stocks in the 16 ideas refresh on weekdays before the open, at midday and after the close; every other US-listed common stock you can add refreshes once a day after the close. Returns use weekly closes adjusted for splits and dividends. Daily volume is the median dollar volume over the last three months. Capacity is the largest fund that could build every position in one day while trading no more than 20% of each stock's daily volume. For US-traded ADRs of foreign companies this understates liquidity, since most trading happens on the home exchange.</p>
   <p>Competitor holdings come from stockanalysis.com and cover each fund's top 25 positions; each fund's as-of date shows next to it. Purity figures are my own estimates from company segment reporting and can be edited above.</p>
   <p>Backtests apply today's holdings to past prices. That flatters results, because it picks companies already known to have succeeded. Treat the history as a description of how this group of stocks has behaved, not of how a fund would have done.</p>
   <h3>About</h3>
@@ -272,6 +272,17 @@ try{Object.assign(S,JSON.parse(localStorage.getItem(SAVE_KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}};
 
 /* ---------- data access ---------- */
+let WK=[],ALL=null;
+const fri=d=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+4-t.getUTCDay());return t.toISOString().slice(0,10)};
+async function allIndex(){if(ALL)return ALL;try{const r=await fetch('stocks/index.json');ALL=r.ok?await r.json():[]}catch(e){ALL=[]}return ALL}
+async function loadStock(sym){
+  if(D.px[sym])return true;
+  try{const r=await fetch('stocks/'+encodeURIComponent(sym)+'.json');if(!r.ok)return false;const j=await r.json();
+    const off=Math.round((Date.parse(j.k0)-Date.parse(WK[0]))/(7*864e5)),arr=new Array(N).fill(null);
+    j.px.forEach((v,i)=>{const k=off+i;if(k>=0&&k<N)arr[k]=v});
+    D.px[sym]=arr;D.info[sym]={name:j.name,ex:j.ex,last:j.last,adv:j.adv,dy:j.dy,first:j.first,daily:true};delete RC[sym];return true}
+  catch(e){return false}
+}
 const okPx=t=>(D.px[t]||[]).filter(x=>x!=null).length>=13;
 const themes=()=>[...D.themes.map(t=>({...t,user:false})),...S.custom.map(t=>({...t,bucket:'My ideas',user:true}))];
 const theme=id=>themes().find(t=>t.id===id);
@@ -538,11 +549,20 @@ function bind(){
     if(ev.target.dataset.cw){setCfg(t,{cw:{...c.cw,[ev.target.dataset.cw]:+ev.target.value||0}});render()}});
   $('ht').addEventListener('click',ev=>{const b=ev.target.closest('[data-rm]');if(!b)return;const t=cur(),c=cfg(t);if(c.hold.length<=(t.user?1:3))return;setCfg(t,{hold:c.hold.filter(h=>h.t!==b.dataset.rm)});render()});
   $('resetH').addEventListener('click',()=>{const t=cur();const th=S.th[t.id]||{};S.th[t.id]={thesis:th.thesis};if(t.user)S.th[t.id].hold=th.hold;save();render()});
-  const addList=()=>{const q=$('addq').value.trim().toLowerCase(),have=new Set(cfg(cur()).hold.map(h=>h.t));
-    const r=q?Object.entries(D.info).filter(([s,i])=>!s.startsWith('^')&&!D.funds[s]&&s!=='SPY'&&!have.has(s)&&(s.toLowerCase().startsWith(q)||(i.name||'').toLowerCase().includes(q))).slice(0,10):[];
-    $('addr').style.display=r.length?'block':'none';$('addr').innerHTML=r.map(([s,i])=>`<button type="button" data-add="${esc(s)}"><b>${esc(s)}</b> <span class="mute">${esc(i.name)}</span></button>`).join('')};
+  const addList=async()=>{const q=$('addq').value.trim().toLowerCase(),have=new Set(cfg(cur()).hold.map(h=>h.t));
+    if(!q){$('addr').style.display='none';return}
+    const pool=new Map();Object.entries(D.info).forEach(([s,i])=>{if(!s.startsWith('^')&&!D.funds[s]&&s!=='SPY')pool.set(s,i.name||'')});
+    (await allIndex()).forEach(([s,n])=>{if(!pool.has(s))pool.set(s,n)});
+    if($('addq').value.trim().toLowerCase()!==q)return;
+    const hit=[...pool].filter(([s,n])=>!have.has(s)&&(s.toLowerCase().startsWith(q)||n.toLowerCase().includes(q)));
+    hit.sort((a,b)=>(a[0].toLowerCase()===q?-1:0)-(b[0].toLowerCase()===q?-1:0)||(a[0].toLowerCase().startsWith(q)?0:1)-(b[0].toLowerCase().startsWith(q)?0:1)||a[0].length-b[0].length);
+    const r=hit.slice(0,12);
+    $('addr').style.display=r.length?'block':'none';$('addr').innerHTML=r.map(([s,n])=>`<button type="button" data-add="${esc(s)}"><b>${esc(s)}</b> <span class="mute">${esc(n)}</span></button>`).join('')};
   $('addq').addEventListener('input',addList);
-  $('addr').addEventListener('click',ev=>{const b=ev.target.closest('[data-add]');if(!b)return;const t=cur(),c=cfg(t);setCfg(t,{hold:[...c.hold,{t:b.dataset.add,purity:50}]});$('addq').value='';$('addr').style.display='none';render()});
+  $('addr').addEventListener('click',async ev=>{const b=ev.target.closest('[data-add]');if(!b)return;const sym=b.dataset.add;
+    $('addr').innerHTML='<p class="mute" style="padding:9px 12px;margin:0">Loading '+esc(sym)+'…</p>';
+    if(!await loadStock(sym)){$('addr').innerHTML='<p class="mute" style="padding:9px 12px;margin:0">No price data for '+esc(sym)+' yet.</p>';return}
+    const t=cur(),c=cfg(t);setCfg(t,{hold:[...c.hold,{t:sym,purity:50}]});$('addq').value='';$('addr').style.display='none';render()});
   $('er').addEventListener('change',ev=>{S.er=Math.max(0,+ev.target.value||0);save();drawDetail()});
   $('aum').addEventListener('change',ev=>{S.aum=Math.max(10,+ev.target.value||100);save();render()});
   $('mu').addEventListener('change',ev=>{S.proj[S.sel]={...(S.proj[S.sel]||{}),mu:+ev.target.value};save();drawDetail()});
@@ -571,7 +591,11 @@ async function boot(){
   D=JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));N=D.weeks.length;
   if(D.synthetic)$('synth').style.display='block';
   const up=new Date(D.updated);
-  $('stamp').textContent=`Prices as of ${up.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}`+(D.failed?.length?` · no data for ${D.failed.join(', ')}`:'');
+  const stamp=`Prices as of ${up.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}`+(D.failed?.length?` · no data for ${D.failed.join(', ')}`:'');
+  WK=D.weeks.map(fri);
+  const need=new Set();Object.values(S.th).forEach(c=>(c.hold||[]).forEach(h=>{if(!D.px[h.t])need.add(h.t)}));
+  if(need.size){$('stamp').textContent='Loading your added stocks…';await Promise.all([...need].map(loadStock))}
+  $('stamp').textContent=stamp;
   const h=location.hash.slice(1); if(theme(h))S.sel=h;
   bind(); render();
   window.claude?.hot?.snapshot?.(()=>S);
